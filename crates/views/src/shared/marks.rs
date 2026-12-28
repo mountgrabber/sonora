@@ -13,6 +13,7 @@ const SUBSONIC: u32 = 0xffa31a;
 const JELLYFIN: u32 = 0x00a4dc;
 const PLEX: u32 = 0xe5a00d;
 const SOUNDCLOUD: u32 = 0xff5500;
+const YANDEX: u32 = 0xfc3f1d;
 /// Tidal's mark has no colour of its own, so a disc under it takes Tidal's black.
 const TIDAL_DISC: u32 = 0x000000;
 /// The brand colours of the scrobbling services' marks. ListenBrainz's mark is navy and orange
@@ -35,6 +36,7 @@ pub(crate) enum ProviderMark {
     Tidal,
     Jellyfin,
     SoundCloud,
+    Yandex,
     /// A provider without a mark of its own, local files among them.
     Other,
 }
@@ -63,6 +65,7 @@ impl ProviderMark {
             "tidal" => Self::Tidal,
             "jellyfin" => Self::Jellyfin,
             "soundcloud" => Self::SoundCloud,
+            "yandex" => Self::Yandex,
             _ => Self::Other,
         }
     }
@@ -78,6 +81,7 @@ impl ProviderMark {
             Self::Tidal => "icons/tidal.svg",
             Self::Jellyfin => "icons/jellyfin.svg",
             Self::SoundCloud => "icons/soundcloud.svg",
+            Self::Yandex => "icons/yandex.svg",
             Self::Other => "icons/music.svg",
         }
     }
@@ -94,6 +98,7 @@ impl ProviderMark {
             | Self::Deezer
             | Self::Apple
             | Self::Jellyfin
+            | Self::Yandex
             | Self::Other => 1.,
         }
     }
@@ -110,6 +115,7 @@ impl ProviderMark {
             Self::Jellyfin => rgb(JELLYFIN).into(),
             Self::Plex => rgb(PLEX).into(),
             Self::SoundCloud => rgb(SOUNDCLOUD).into(),
+            Self::Yandex => rgb(YANDEX).into(),
             Self::Tidal | Self::Other => cx.theme().foreground,
         }
     }

@@ -31,6 +31,7 @@ spotify = { git = "https://github.com/sonorahq/sonora-core", rev = "b02f144af346
 storage = { git = "https://github.com/sonorahq/sonora-core", rev = "b02f144af34654224e94e5b5c694acc8afc5a68a" }
 subsonic = { git = "https://github.com/sonorahq/sonora-core", rev = "b02f144af34654224e94e5b5c694acc8afc5a68a" }
 tidal = { git = "https://github.com/sonorahq/sonora-core", rev = "b02f144af34654224e94e5b5c694acc8afc5a68a" }
+yandex = { git = "https://github.com/sonorahq/sonora-core", rev = "b02f144af34654224e94e5b5c694acc8afc5a68a" }
 youtube = { git = "https://github.com/sonorahq/sonora-core", rev = "b02f144af34654224e94e5b5c694acc8afc5a68a" }
 
 cli = { path = "crates/cli" }

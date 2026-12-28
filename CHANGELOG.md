@@ -31,6 +31,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Choose the audio output device from the command line.
 - Match sample rate works on PipeWire and PulseAudio outputs.
 - The Windows installer shows the privacy policy.
+- Yandex Music: sign in with a device code, play from your library, and play «Моя волна», its «Любимое» tuning and the radio stations from Home.
+- Tracks FckCensor replaces for censorship or blocking play the replacement stream.
 
 ### Changed
 
