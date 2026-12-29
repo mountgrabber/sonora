@@ -180,9 +180,15 @@ impl HitActions for Hit {
                 true => playback.update(cx, |playback, cx| playback.toggle_play(cx)),
                 false => tune_all(&station.track(), cx),
             },
-            Hit::Artist(_) | Hit::Album(_) | Hit::Playlist(_) | Hit::Station(_) => {
+            Hit::Artist(_) | Hit::Album(_) | Hit::Playlist(_) => {
                 if let Some(origin) = self.origin() {
                     playback.update(cx, |playback, cx| playback.toggle_origin(&origin, cx));
+                }
+            }
+            // A station has no page to open or queue to resume: every press is a new wave.
+            Hit::Station(_) => {
+                if let Some(origin) = self.origin() {
+                    playback.update(cx, |playback, cx| playback.play_origin(origin, cx));
                 }
             }
             Hit::Account(_) => {}

@@ -698,9 +698,10 @@ impl SidebarLeft {
                         .update(cx, |playback, cx| playback.toggle_play(cx)),
                     Some(track) => tune_all(track, cx),
                     None => match &played {
+                        // A station press starts a new wave; only its play button resumes.
                         Some(origin) => this
                             .playback
-                            .update(cx, |playback, cx| playback.toggle_origin(origin, cx)),
+                            .update(cx, |playback, cx| playback.play_origin(origin.clone(), cx)),
                         None => navigate(destination.clone(), cx),
                     },
                 }

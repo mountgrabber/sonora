@@ -101,7 +101,7 @@ pub(crate) fn playlist_card(
 }
 
 /// A station of the provider's own. It has no page, as in the provider's own app, so a press
-/// starts it, or pauses and resumes it while it plays.
+/// starts a fresh stretch of it, while its play button pauses or resumes what plays.
 pub(crate) fn station_card(
     id: impl Into<ElementId>,
     station: &Station,
@@ -110,7 +110,7 @@ pub(crate) fn station_card(
 ) -> Card {
     let origin = Origin::station(station.id.clone()).named(station.name.clone());
     let playing = playback.read(cx).engaged(&origin, cx);
-    let (pressed, toggled) = (origin.clone(), playback.clone());
+    let (pressed, restarted) = (origin.clone(), playback.clone());
     let kind = t!("kind-provider-station");
 
     Card::new(id, SharedString::from(station.name.clone()))
@@ -121,7 +121,7 @@ pub(crate) fn station_card(
         .meta(ui::ClippedText::new("meta", kind))
         .map(|card| playable(card, origin, playing, playback))
         .press(move |_, _, cx| {
-            toggled.update(cx, |playback, cx| playback.toggle_origin(&pressed, cx));
+            restarted.update(cx, |playback, cx| playback.play_origin(pressed.clone(), cx));
         })
         .menu(CardMenu::opener(
             Item::Station(station.clone()),
