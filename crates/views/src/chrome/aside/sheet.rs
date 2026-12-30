@@ -32,6 +32,7 @@ use super::interlude::{DOTS_OPENING, Interlude, Stand};
 use super::lead::Leads;
 use super::placed::Placed;
 use super::rows::{RowLook, VerseRow, VerseRows};
+use super::stirs::{Stir, Stirs};
 use super::verse::{
     Drag, Haze as _, LANE_GAP_REM, LaidRows, RowSlot, Wrapped, active_instrumental,
     active_lyrics_row, active_verse_size, adrift, anchored_lyrics_offset, background_line_singing,
@@ -266,6 +267,10 @@ pub(crate) struct LyricsSheet {
     /// The fastest the karaoke fill may run through the shown lyrics and through the texts under
     /// them, kept with the revision of the sheet and the reading it was worked out for.
     pace: Option<((u64, Reading), (f32, f32))>,
+    /// When the karaoke of the shown lyrics moves, kept like `pace`.
+    stirs: Option<((u64, Reading), Stirs)>,
+    /// Waits for the karaoke to move again, while no part of it does.
+    dozing: Option<Task<()>>,
     lane_rooms: HashMap<usize, Pixels>,
     seen: Pixels,
     /// Whether the rows took new heights last frame, when the hold moved the scroll to keep the
@@ -455,6 +460,8 @@ impl LyricsSheet {
             lyrics_wraps: HashMap::new(),
             under_wraps: HashMap::new(),
             pace: None,
+            stirs: None,
+            dozing: None,
             lane_rooms: HashMap::new(),
             seen: px(0.),
             reflowed: false,
@@ -684,6 +691,42 @@ impl LyricsSheet {
             })
             .ok();
         }));
+    }
+
+    /// Asks for the next frame of the karaoke at `position`, or sleeps until something on it moves
+    /// again. A seek or a pause draws the sheet by itself, which decides anew.
+    fn keep_singing(
+        &mut self,
+        lines: &[LyricsLine],
+        reading: Reading,
+        position: Duration,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        let key = (self.lyrics.read(cx).revision(), reading);
+        if self.stirs.as_ref().is_none_or(|(known, _)| *known != key) {
+            let pace = self.song_pace(lines, reading, cx);
+            self.stirs = Some((key, Stirs::new(lines, reading, pace)));
+        }
+        let stir = match &self.stirs {
+            Some((_, stirs)) => stirs.at(position),
+            None => Stir::Now,
+        };
+        self.dozing = None;
+        match stir {
+            Stir::Now => self.keep_moving(window, cx),
+            Stir::In(wait) => {
+                self.dozing = Some(cx.spawn(async move |this, cx| {
+                    cx.background_executor().timer(wait).await;
+                    this.update(cx, |this, cx| {
+                        this.dozing = None;
+                        this.panel.redraw(cx);
+                    })
+                    .ok();
+                }));
+            }
+            Stir::Over => {}
+        }
     }
 
     fn forget_verse(&mut self) {
@@ -1070,7 +1113,7 @@ impl LyricsSheet {
                             && primary_karaoke_visible(line, Some(index) == active_line, position)
                     })
                 {
-                    self.keep_moving(window, cx);
+                    self.keep_singing(lines, reading, position, window, cx);
                 }
                 match std::mem::take(&mut self.adopting) || !animations {
                     true => self.leads.settle(active_line),

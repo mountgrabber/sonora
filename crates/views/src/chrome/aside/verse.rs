@@ -125,7 +125,7 @@ const LANE_SLACK: f32 = 0.25;
 const PLAIN_LYRICS_GROWTH: f32 = 1.15;
 
 /// When something is sung, from its start to its end.
-type Span = (Duration, Duration);
+pub(super) type Span = (Duration, Duration);
 
 /// Puts an element of the lyrics sheet out of focus.
 pub(super) trait Haze: Styled + Sized {
@@ -1131,6 +1131,46 @@ fn karaoke_window(line_start: Duration, words: &[LyricsWord], index: usize) -> S
     (start, end)
 }
 
+/// When the words of a karaoke text move at the most: from each word's first syllable until its
+/// fill has crossed it, its letters have risen and its glow and swell are gone. Syllables written
+/// together count as the one word they are drawn as.
+pub(super) fn sung_stretches(
+    parts: &[(String, usize)],
+    line_start: Duration,
+    words: &[LyricsWord],
+    pace: f32,
+) -> Vec<Span> {
+    let windows = (0..words.len())
+        .map(|word| karaoke_window(line_start, words, word))
+        .collect::<Vec<_>>();
+    let windows = paced(windows, words, pace);
+    parts
+        .chunk_by(|(left, was), (right, now)| was == now || !separable(left, right))
+        .filter_map(|group| {
+            let (first, last) = (group.first()?.1, group.last()?.1);
+            let (start, _) = *windows.get(first)?;
+            let (late, end) = *windows.get(last)?;
+            let held = windows
+                .get(first..=last)?
+                .iter()
+                .map(|&(start, end)| end.saturating_sub(start).as_secs_f32())
+                .fold(0., f32::max);
+            let tail = match held {
+                held if held > SWELL_SHORT => (SWELL_WAVE + SWELL_SETTLE).max(GLOW_FADE),
+                held if held > GLOW_SHORT => GLOW_FADE,
+                _ => 0.,
+            };
+            // a syllable written without spaces rises in parts, the last of them near its end
+            let late = match group.iter().any(|(text, _)| text.contains(wide)) {
+                true => end,
+                false => late,
+            };
+            let risen = late + Duration::from_secs_f32(RISE_LEAST);
+            Some((start, risen.max(end + Duration::from_secs_f32(tail))))
+        })
+        .collect()
+}
+
 /// How many letters of a word the fill runs through, leaving out the spaces around it.
 fn letters_in(word: &LyricsWord) -> usize {
     word.text.trim().chars().count().max(1)
@@ -1986,7 +2026,7 @@ pub(super) fn own_sung_end(line: &LyricsLine) -> Option<Duration> {
 
 /// How long a line keeps its karaoke after its own words end: a paced fill may finish up to
 /// `PACE_LAG` late, and a swollen letter settles after that, before the line is drawn plain.
-fn karaoke_tail() -> Duration {
+pub(super) fn karaoke_tail() -> Duration {
     (PACE_LAG + Duration::from_secs_f32(SWELL_SETTLE + SWELL_WAVE)).max(Motion::Control.span())
 }
 
@@ -2127,6 +2167,9 @@ mod tests {
         spoken_units, word_pieces, wrap_rows,
     };
     use super::{
+        Span, glowing, paced, revealed, rising, separable, sung_stretches, swelling, word_spans,
+    };
+    use super::{
         active_lyrics_row, anchored_lyrics_offset, background_line_singing, glyph_start,
         karaoke_parts, karaoke_tail, karaoke_window, lag_spring, line_has_passed, line_row,
         lyric_row_count, plain_lyrics_fragments, primary_karaoke_fade, primary_karaoke_visible,
@@ -2156,6 +2199,69 @@ mod tests {
             }]),
             ..line(start, end, text)
         }
+    }
+
+    /// Everything about a sung row that moves with the song, for a line of `words` 10 px wide each.
+    fn pose(parts: &[(String, usize)], words: &[LyricsWord], position: Duration) -> Vec<f32> {
+        let mut plan = Wrapped::unmeasured(parts, false);
+        plan.widths = vec![px(10.); parts.len()];
+        plan.spans = word_spans(&plan.spoken, &plan.widths);
+        plan.rows = std::iter::once(0..parts.len()).collect();
+        let windows: Vec<Span> = (0..words.len())
+            .map(|word| karaoke_window(Duration::ZERO, words, word))
+            .collect();
+        let windows = paced(windows, words, 10.);
+        let reveal = revealed(&plan, 0, &windows, position, px(20.), 1.);
+        let mut pose = vec![reveal.width.unwrap_or_default().as_f32()];
+        for group in parts.chunk_by(|a, b| a.1 == b.1 || !separable(&a.0, &b.0)) {
+            let (first, last) = (group[0].1, group[group.len() - 1].1);
+            let (start, end) = (windows[first].0, windows[last].1);
+            let held = windows[first..=last]
+                .iter()
+                .map(|&(start, end)| end - start)
+                .max()
+                .unwrap();
+            pose.push(rising(start, end, position));
+            pose.push(glowing(start, end, held, position));
+            pose.extend((0..4).map(|at| swelling(start, end, held, position, at, 4)));
+        }
+        pose
+    }
+
+    #[test]
+    fn a_sheet_only_sleeps_while_nothing_of_a_sung_line_moves() {
+        let timed = |text: &str, start: u64, end: u64| LyricsWord {
+            text: text.into(),
+            start: Duration::from_millis(start),
+            end: Duration::from_millis(end),
+        };
+        // a quick word, a rest, a held one, two syllables written together and a rushed end
+        let words = [
+            timed("so ", 500, 700),
+            timed("long ", 3000, 5600),
+            timed("ev", 8000, 8900),
+            timed("er ", 9000, 9100),
+            timed("gone", 12000, 12050),
+        ];
+        let parts = lyrics_parts("so long ever gone", Some(&words));
+        let stretches = sung_stretches(&parts, Duration::ZERO, &words, 10.);
+        let moves = |at: Duration| (stretches.iter()).any(|&(start, end)| start <= at && at <= end);
+        let at = |step: u64| Duration::from_millis(step * 5);
+        let mut slept = 0;
+        for step in 0..3000 {
+            if moves(at(step)) || moves(at(step + 1)) {
+                continue;
+            }
+            slept += 1;
+            let (now, next) = (
+                pose(&parts, &words, at(step)),
+                pose(&parts, &words, at(step + 1)),
+            );
+            // a held fill still rounds a millionth of a pixel apart
+            let moved = now.iter().zip(&next).any(|(a, b)| (a - b).abs() > 1e-3);
+            assert!(!moved, "{now:?} moved to {next:?} at {:?}", at(step));
+        }
+        assert!(slept > 800, "only slept through {slept} of 3000 steps");
     }
 
     #[test]
