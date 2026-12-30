@@ -1,3 +1,6 @@
+> **Yandex Music fork** — branch `feat/yandex` adds a Yandex Music provider on top of upstream.
+> Clone layout, builds, checks, Windows CI and upstream updates are in [FORK.md](./FORK.md).
+
 <div align="center">
 
 <img src="./.github/readme-icon.svg" alt="" width="60" height="60">
