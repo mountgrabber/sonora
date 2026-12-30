@@ -1,0 +1,54 @@
+name: yandex-windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/yandex]
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: sonora
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: sonora
+
+      - uses: actions/checkout@v4
+        with:
+          repository: mountgrabber/sonora-core
+          ref: feat/yandex
+          path: sonora-core
+
+      - name: rust toolchain
+        run: rustup toolchain install && rustup target add x86_64-pc-windows-msvc
+
+      - name: merge sonora-core
+        run: |
+          mkdir -p vendor
+          cp -R ../sonora-core vendor/sonora-core
+          python nix/merge-core.py .
+
+      - name: build
+        run: >
+          cargo build --release --locked --package sonora --target x86_64-pc-windows-msvc
+          --config profile.release.lto=false
+          --config profile.release.package.music.codegen-units=16
+          --config profile.release.package.state.codegen-units=16
+          --config profile.release.package.views.codegen-units=16
+
+      - name: stage
+        run: |
+          mkdir -p dist
+          cp target/x86_64-pc-windows-msvc/release/sonora.exe dist/sonora.exe
+          bash scripts/install-licenses.sh dist/licenses
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sonora-windows-x64
+          path: |
+            sonora/dist/sonora.exe
+            sonora/dist/licenses
